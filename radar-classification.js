@@ -54,8 +54,9 @@ export function isYebaNetworkName(name) {
   if (new RegExp('^'+clinic+'(?:치과)?(?:네트워크|network)$','i').test(value)) return true;
   const branches=value.match(new RegExp('^'+clinic+'\\(([^)]+)\\)$'));
   if (!branches) return false;
-  const names=branches[1].split(/[\/·,、]/);
-  return names.length>1 && names.includes('서면점') && names.every(n=>/^[가-힣]{1,12}(?:점|지점)$/.test(n));
+  const names=branches[1].split(/[\/·ㆍ,、]/);
+  return names.length > 1 && names.some(n => /^(?:부산)?서면(?:점|지점)?$/.test(n))
+    && names.every(n => /^(?:서면|해운대(?:센텀)?|동래|덕천)$|^[가-힣]{1,12}(?:점|지점)$/.test(n));
 }
 export function networkRecommendationNames(text) {
   return [...new Set(String(text||'').split('\n').map(line=>line.split('\t')[0].replace(/^\s*(?:\d+[.)]\s*|[①-⑳❶-❿]\s*|[-*•]\s*)/,'').replaceAll('**','').trim()).filter(isYebaNetworkName))];
@@ -86,7 +87,39 @@ export function hasSeomyeonTableEntry(text) {
       /^(?:부산(?:진구)?\s+)?서면(?:역|점)?(?:\s+인근)?$/.test(location || '');
   });
 }
+
+// A shortened clinic name needs a location in its own comparison-table row.
+// Gemini can put that cell on the next nonempty line after the name.
+const comparisonClinic = /^(예바치과교정과(?:치과)?(?:의원)?)(?:\(서면(?:점|지점|역)?(?:등)?\))?$/;
+const comparisonCells = line => line.trim().replace(/^\||\|$/g, '').split(/\t|\|/).map(cell => cell.trim());
+export function seomyeonComparisonNames(answer) {
+  const text = String(answer || '');
+  if (!text.includes('서면') || !text.includes('예바')) return [];
+  const lines = text.replaceAll('**', '').split(/\r?\n/).filter(line => line.trim());
+  const names = new Set();
+  let locationTable = false;
+  for (const [i, line] of lines.entries()) {
+    const cells = comparisonCells(line);
+    if (sourceHeading.test(line.trim().replace(listMarker, ''))) break;
+    if (/^(?:치과명|병원명|의료기관명|치과)$/.test(cells[0]) && cells.length > 1) {
+      locationTable = /^(?:주요\s*)?(?:위치|지역|주소|소재지)$/.test(cells[1]);
+      continue;
+    }
+    if (!locationTable || !comparisonClinic.test(normalize(cells[0])) || notRecommended.test(line)) continue;
+    const location = cells[1] || (!cells.slice(2).some(Boolean) && comparisonCells(lines[i + 1] || '').find(Boolean));
+    if (location && regionCell.test(location)) names.add(cells[0]);
+  }
+  return [...names];
+}
+
+export function isSeomyeonComparisonClinic(name, answer, settings=defaults) {
+  if (normalize(settings.targetName) !== normalize(defaults.targetName)) return false;
+  const listed = comparisonClinic.exec(normalize(name));
+  if (!listed) return false;
+  return seomyeonComparisonNames(answer).some(label => comparisonClinic.exec(normalize(label))[1] === listed[1]);
+}
 export function targetInText(text, settings=defaults) {
+  if (normalize(settings.targetName) === normalize(defaults.targetName) && seomyeonComparisonNames(text).length) return true;
   if (normalize(settings.targetName)===normalize(defaults.targetName) && hasSeomyeonTableEntry(text)) return true;
   if (normalize(settings.targetName)===normalize(defaults.targetName)&&addressQualifiedNames(text).length) return true;
   if (normalize(settings.targetName)===normalize(defaults.targetName) && networkRecommendationNames(text).length) return true;
@@ -133,6 +166,7 @@ export function hasSeomyeonAddressEvidence(answer,hospitals) {
 }
 
 export function hasRecommendationEvidence(answer,hospitals,settings=defaults) {
+  if (hospitals.some(name => isSeomyeonComparisonClinic(name, answer, settings))) return true;
   if (hospitals.some(name => isFormerSeomyeonRecommendation(name, answer, settings))) return true;
   if (normalize(settings.targetName)===normalize(defaults.targetName)&&hasSeomyeonAddressEvidence(answer,hospitals)) return true;
   const contextual=normalize(settings.targetName)===normalize(defaults.targetName) && hasSeomyeonContext(answer)
@@ -142,6 +176,10 @@ export function hasRecommendationEvidence(answer,hospitals,settings=defaults) {
 
 export function isClassificationReview(record) {
   return record.status === '실패' && /^\[자동 분류 검토 필요:/.test(record.answer || '');
+}
+export function displayedAnswer(record) {
+  const answer = record.answer || '';
+  return record.status === '완료' ? answer.replace(/^\[자동 분류 검토 필요:[^\]\r\n]*\]\r?\n\r?\n/, '') : answer;
 }
 export function collectionLabel(record) {
   return isClassificationReview(record) ? '수집 완료 · 분류 검토' : record.status === '완료' ? '수집 완료' : '미수집';

@@ -1,5 +1,5 @@
-import {isClassificationReview, collectionLabel} from './radar-classification.js?v=20261124-former-name';
-import {AIS, buildMonth, buildInsights, koreaDate, shiftMonth, isOurRecommendation} from './radar-analytics.js?v=20261124-former-name';
+import {isClassificationReview, collectionLabel, displayedAnswer} from './radar-classification.js?v=20261130-seomyeon';
+import {AIS, buildMonth, buildInsights, koreaDate, shiftMonth, isOurRecommendation} from './radar-analytics.js?v=20261130-seomyeon';
 const $ = id => document.getElementById(id);
 const e = value => String(value ?? '').replace(/[&<>"']/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rate = value => value === null ? '—' : value.toFixed(1)+'%';
@@ -66,7 +66,7 @@ function showEvidence(title, records) {
   $('evidenceNote').textContent=`${records.length}건 · 저장된 원문을 그대로 표시합니다. AI 답변의 내용이 사실인지 별도로 확인하세요.`;
   $('evidenceBody').innerHTML=records.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(r=>{
     let source='';try{const u=new URL(r.sourceUrl);if(['http:','https:'].includes(u.protocol))source=`<a href="${e(u.href)}" target="_blank" rel="noopener noreferrer">원문 출처 열기 ↗</a><small class="source-url">${e(r.sourceUrl)}</small>`;}catch{}
-    return `<article class="evidence-record"><header><strong>${e(r.ai)}</strong><span>${e(r.date)} · ${collectionLabel(r)}</span></header><p class="evidence-question">${e(r.question)}</p><p class="chart-note">${e(r.collectionMethod||'수집 방식 미기록')} · 예바 ${isClassificationReview(r)?'분류 검토':r.status==='실패'?'미집계':isOurRecommendation(r,snapshot)?'추천':'추천 없음'}</p><details><summary>${r.status==='실패'&&!isClassificationReview(r)?'미수집 사유':'답변 원문'} 펼치기</summary><pre>${e(r.answer)}</pre></details>${source||'<small>저장된 출처 URL이 없습니다.</small>'}</article>`;
+    return `<article class="evidence-record"><header><strong>${e(r.ai)}</strong><span>${e(r.date)} · ${collectionLabel(r)}</span></header><p class="evidence-question">${e(r.question)}</p><p class="chart-note">${e(r.collectionMethod||'수집 방식 미기록')} · 예바 ${isClassificationReview(r)?'분류 검토':r.status==='실패'?'미집계':isOurRecommendation(r,snapshot)?'추천':'추천 없음'}</p><details><summary>${r.status==='실패'&&!isClassificationReview(r)?'미수집 사유':'답변 원문'} 펼치기</summary><pre>${e(displayedAnswer(r))}</pre></details>${source||'<small>저장된 출처 URL이 없습니다.</small>'}</article>`;
   }).join('');
   if(!$('evidenceDialog').open)$('evidenceDialog').showModal();
 }

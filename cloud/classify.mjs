@@ -1,9 +1,10 @@
 // Conservative name extraction from standalone clinic headings/list items.
 // Full source text remains unchanged for later review in the dashboard.
-import {hasRecommendationEvidence, targetInText, branchQualifiedNames, networkRecommendationNames, addressQualifiedNames, hasSeomyeonTableEntry, formerSeomyeonNames} from '../radar-classification.js?v=20261124-former-name';
+import {hasRecommendationEvidence, targetInText, branchQualifiedNames, networkRecommendationNames, addressQualifiedNames, hasSeomyeonTableEntry, formerSeomyeonNames, seomyeonComparisonNames} from '../radar-classification.js?v=20261130-seomyeon';
 export function classify(answer, settings) {
   const hospitals = [];
-  const qualified=[...addressQualifiedNames(answer),...branchQualifiedNames(answer),...networkRecommendationNames(answer),...formerSeomyeonNames(answer)];
+  const tableNames = seomyeonComparisonNames(answer);
+  const qualified=[...addressQualifiedNames(answer),...branchQualifiedNames(answer),...networkRecommendationNames(answer),...formerSeomyeonNames(answer),...tableNames];
   // Only expand explicit clinic examples in list headings/table cells, not prose mentions.
   const answerLines = answer.split('\n');
   let precedingLine = '';
@@ -66,7 +67,7 @@ export function classify(answer, settings) {
     // Descriptive prefixes and multi-clinic comparison cells are not names.
     line=line.replace(/^.*(?:위치한|싶다면|편하다면)\s+/, '');
     if (/\s·\s/.test(line)) continue;
-    const name=hasSeomyeonTableEntry(raw)?'예바치과교정과치과의원':regionalHeading||line;
+    const name=tableNames.includes(clinicHeading) ? clinicHeading : hasSeomyeonTableEntry(raw)?'예바치과교정과치과의원':regionalHeading||line;
     if (!hospitals.includes(name)) hospitals.push(name);
   }
   for (const name of qualified) {
