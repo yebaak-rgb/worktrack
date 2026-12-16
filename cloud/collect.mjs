@@ -87,7 +87,9 @@ const verified = await storage();
 const expected = verified.settings.questions.length * providers.length;
 const complete = verified.completed.length;
 const missing = missingKeys(verified);
-const summary = `# 예바 클라우드 조사\n\n한국 날짜: ${verified.date}\n\n오늘 완료 ${complete}/${expected}건 · 이번 실행 ${results.length}건 · 자동 재시도 ${retryRounds}회 · 기존 성공 기록은 보존했습니다.\n\n` + results.map(r => `- ${r.ai}: ${r.status} · 예바 추천 ${r.our_mention ? '있음' : '없음/미집계'}`).join('\n')
+const summary = `# 예바 클라우드 조사\n\n한국 날짜: ${verified.date}\n\n오늘 완료 ${complete}/${expected}건 · 이번 실행 시도 ${results.length}건 · 자동 재시도 ${retryRounds}회 · 기존 성공 기록은 보존했습니다.\n\n`
+  + [...new Map(results.map(r => [retryKey(r.ai, r.question), r])).values()]
+    .map(r => `- ${r.ai}: ${r.status} · 예바 추천 ${r.our_mention ? '있음' : '없음/미집계'}`).join('\n')
   + (missing.length ? `\n\n미완료 ${missing.length}건은 다음 실행에서 다시 수집합니다. (${lastDecision.reason})` : '');
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
 await writeFile(new URL('verified.json', output), JSON.stringify({ date: verified.date, expected, complete, processed: results.length, retry_rounds: retryRounds }, null, 2));
