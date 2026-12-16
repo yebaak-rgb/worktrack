@@ -6,6 +6,20 @@ const formerClinic = /^(?:(?:부산)?서면(?:점|역)?[·:-]?)?예쁜미소바�
 const otherBranch = /동래|해운대|센텀|덕천|온천동|명륜|동래로\s*25|센텀남대로\s*50/;
 const seomyeonLocation = /서면(?:역|점|에서|에\s*위치|에\s*있는|권|\s*(?:일대|인근|지역|근처)|$)|중앙대로\s*736(?:\D|$)|051[-.\s]*809[-.\s]*2861/;
 const regionCell = /^(?:부산(?:광역시)?\s*)?(?:부산진구\s*)?서면(?:역|권|권역|지역)?(?:\s*(?:인근|일대|근처))?$/;
+// A comparison row may put a station note after its location or list other
+// branches after it ("부산진구 서면 (서면역)", "부산진구 (서면역 인근) / 동래 등").
+// Seomyeon must still be named in that clinic's own cell, before any branch note.
+const seomyeonCell = /(?:^|[\s(（])(?:부산(?:광역시)?\s*)?(?:부산진구\s*)?서면(?:역|점|권|권역|지역)?(?=$|[\s)）·,、]|등)/;
+const locationHeader = /^(?:주요\s*)?(?:위치|지역|주소|소재지)(?:\s*\([^)]{1,20}\))?$/;
+function seomyeonRowLocation(cell) {
+  const value = String(cell || '').replace(/\s+/g, ' ').trim();
+  if (!value) return false;
+  const primary = value.split(/\s*\/\s*/)[0];
+  const first = primary.search(/서면/);
+  if (first < 0) return false;
+  if (otherBranch.test(primary.slice(0, first))) return false;
+  return regionCell.test(primary) || seomyeonCell.test(primary);
+}
 const listMarker = /^(?:#{1,6}\s+|(?:\d+[.)]|[①-⑳❶-❿]|[-*•])\s*)/;
 const sourceHeading = /^(?:참고\s*(?:자료|링크|문헌)|(?:관련\s*)?출처|관련\s*링크|sources?)\s*[:：]?\s*$/i;
 const notRecommended = /비추천|추천(?:하지|에서\s*제외)|추천\s*대상(?:이|에서)\s*(?:아|제외)|가상\s*(?:사례|예시)|추천\s*제외/;
@@ -67,7 +81,9 @@ export function branchQualifiedNames(text) {
   const body=String(text || '').replaceAll('**','');
   const patterns=[
     /예바치과(?:교정과)?(?:치과)?(?:의원)?\s*\((?:부산\s*)?(?:부산진구\s*)?서면(?:역|점)?\)/g,
-    /예바치과(?:교정과)?(?:치과)?(?:의원)?\s+[—–]\s+(?:서면\s*\/\s*동래|동래\s*\/\s*서면)권?/g
+    /예바치과(?:교정과)?(?:치과)?(?:의원)?\s+[—–]\s+(?:서면\s*\/\s*동래|동래\s*\/\s*서면)권?/g,
+    // "(서면역 인근 / 동래 등)": Seomyeon first, another branch only as a note.
+    /예바치과(?:교정과)?(?:치과)?(?:의원)?\s*\(\s*(?:부산(?:광역시)?\s*)?(?:부산진구\s*)?서면(?:역|점)?(?:\s*(?:인근|일대|근처))?(?:\s*[·,、\/]\s*[가-힣]{1,12})*(?:\s*(?:등|외))?\s*\)/g
   ];
   return [...new Set(patterns.flatMap(pattern=>[...body.matchAll(pattern)].map(m=>m[0].replace(/\s+/g,' ').trim())))];
 }
@@ -102,12 +118,12 @@ export function seomyeonComparisonNames(answer) {
     const cells = comparisonCells(line);
     if (sourceHeading.test(line.trim().replace(listMarker, ''))) break;
     if (/^(?:치과명|병원명|의료기관명|치과)$/.test(cells[0]) && cells.length > 1) {
-      locationTable = /^(?:주요\s*)?(?:위치|지역|주소|소재지)$/.test(cells[1]);
+      locationTable = locationHeader.test(cells[1]);
       continue;
     }
     if (!locationTable || !comparisonClinic.test(normalize(cells[0])) || notRecommended.test(line)) continue;
     const location = cells[1] || (!cells.slice(2).some(Boolean) && comparisonCells(lines[i + 1] || '').find(Boolean));
-    if (location && regionCell.test(location)) names.add(cells[0]);
+    if (location && seomyeonRowLocation(location)) names.add(cells[0]);
   }
   return [...names];
 }

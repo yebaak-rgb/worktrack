@@ -1,4 +1,4 @@
-import {targetInText, hasRecommendationEvidence, isExcludedHospital, isClassificationReview, hasSeomyeonContext, isFormerSeomyeonRecommendation, isSeomyeonComparisonClinic} from './radar-classification.js?v=20261130-seomyeon';
+import {targetInText, hasRecommendationEvidence, isExcludedHospital, isClassificationReview, hasSeomyeonContext, isFormerSeomyeonRecommendation, isSeomyeonComparisonClinic} from './radar-classification.js?v=20261217-seomyeon';
 
 export const AIS = ['ChatGPT', 'Gemini'];
 export const percent = (n, d) => d ? n / d * 100 : null;

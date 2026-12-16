@@ -1,6 +1,6 @@
 // Conservative name extraction from standalone clinic headings/list items.
 // Full source text remains unchanged for later review in the dashboard.
-import {hasRecommendationEvidence, targetInText, branchQualifiedNames, networkRecommendationNames, addressQualifiedNames, hasSeomyeonTableEntry, formerSeomyeonNames, seomyeonComparisonNames} from '../radar-classification.js?v=20261130-seomyeon';
+import {hasRecommendationEvidence, targetInText, branchQualifiedNames, networkRecommendationNames, addressQualifiedNames, hasSeomyeonTableEntry, formerSeomyeonNames, seomyeonComparisonNames} from '../radar-classification.js?v=20261217-seomyeon';
 export function classify(answer, settings) {
   const hospitals = [];
   const tableNames = seomyeonComparisonNames(answer);

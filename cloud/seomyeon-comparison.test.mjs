@@ -5,6 +5,7 @@ import {canonicalHospital, buildMonth} from '../radar-analytics.js';
 import {displayedAnswer, hasRecommendationEvidence} from '../radar-classification.js';
 import {hasRecommendationEvidence as serverEvidence} from '../supabase/functions/yeba-radar-cloud/radar-classification.js';
 import {validateRecord} from '../radar-storage.js';
+import {readFileSync} from 'node:fs';
 
 const settings = {targetName:'예바치과교정과치과의원', aliases:'서면예바', questions:['추천']};
 const header = '치과명\t위치\t의료진 구성';
@@ -49,6 +50,44 @@ test('another row, a source, or a recommendation for other branches cannot suppl
   }
   assert.equal(hasRecommendationEvidence(examples[2].answer, ['다른치과'], settings), false);
   assert.equal(hasRecommendationEvidence(examples[2].answer, [abbreviated], {...settings, targetName:'다른치과'}), false);
+});
+
+// 2026-12-15 run #77, Gemini question 3. The answer's own comparison row names
+// the clinic with Seomyeon and a station note; that row must count.
+const decemberAnswer = readFileSync(new URL('./fixtures/gemini-2026-12-15-q3.txt', import.meta.url), 'utf8');
+test('December 15 Gemini answer counts its Seomyeon row with a station note', () => {
+  const parsed = classify(decemberAnswer, settings);
+  assert.equal(parsed.our_mention, true);
+  assert.equal(parsed.needsReview, false);
+  assert(parsed.hospitals.includes('예바치과교정과치과'), parsed.hospitals.join(' | '));
+  for (const name of ['키다리아저씨치과', '연세센텀치과교정과']) assert(parsed.hospitals.includes(name));
+  assert.equal(serverEvidence(decemberAnswer, parsed.hospitals, settings), true);
+  assert.equal(hasRecommendationEvidence(decemberAnswer, parsed.hospitals, settings), true);
+  assert.equal(canonicalHospital('예바치과교정과치과', settings, decemberAnswer), '예바치과');
+  // The collector stores only names that the answer itself contains.
+  const flat = decemberAnswer.replace(/\s+/g, '');
+  assert(parsed.hospitals.every(name => flat.includes(name.replace(/\s+/g, ''))));
+  const record = {id:'gemini-q3', date:'2026-12-15', ai:'Gemini', question:'부산에서 성인 치아교정 상담받기 좋은 치과를 비교해서 추천해줘.',
+    answer:decemberAnswer, hospitals:parsed.hospitals, ourMention:true, status:'완료', collectionMethod:'비로그인 웹'};
+  const month = buildMonth([record], settings, {month:'2026-12', today:'2026-12-15'});
+  assert.equal(month.own.length, 1);
+  assert.equal(month.rank.count, 1);
+  assert.equal(month.inconsistencies.length, 0);
+});
+
+test('a Seomyeon location cell still counts when another branch is listed after it', () => {
+  for (const location of ['부산진구 (서면역 인근) / 동래 등', '부산진구 서면 (서면역)', '서면역 인근 / 동래', '부산진구 서면·동래']) {
+    const answer = header + '\n' + settings.targetName + '\t' + location + '\t교정과 전문의';
+    const parsed = classify(answer, settings);
+    assert.equal(parsed.our_mention, true, location);
+    assert.equal(parsed.needsReview, false, location);
+    assert.equal(serverEvidence(answer, parsed.hospitals, settings), true, location);
+  }
+  // A Dongnae location, or Dongnae first in the cell, is still not Seomyeon.
+  for (const location of ['동래구 온천동', '동래구 온천동 (서면역 15분)', '동래 등 / 서면']) {
+    const answer = header + '\n' + settings.targetName + '\t' + location + '\t교정과 전문의';
+    assert.equal(classify(answer, settings).our_mention, false, location);
+  }
 });
 
 test('the resolved review notice is hidden without changing the stored answer', () => {
